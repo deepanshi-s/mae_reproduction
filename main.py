@@ -276,145 +276,151 @@ def main(args):
         current_device_rank = dist.get_rank()
     else:
         current_device_rank = local_rank
-
+    
     torch.cuda.synchronize(current_device_rank)
 
-    for i in range(start_iter, max_iter):
-        if (i)%num_mini_batch == 0:
-            torch.cuda.synchronize(current_device_rank)
-            temp_start_time = time.time()
-
-        ##train one iter
-        try:
-            batch = next(train_dataloader_iter)
-        except StopIteration:
-            #logger.info(f'train dataloader exhaused, resetting')
-            curr_epoch += 1
-            if args.is_distributed:
-                train_dataloader.sampler.set_epoch(curr_epoch)
-            train_dataloader_iter = iter(train_dataloader)
-            batch = next(train_dataloader_iter)
-
-        ## start iteration time
-        
-        batch_loss = train_one_iter(
-            training_model,
-            batch,
-            device,
-            num_mini_batch,
-            scaler,
-            gpu_transforms,
-            args.is_distributed,
-            False if (i+1)%num_mini_batch == 0 else True,
-        )
-        ## finish iteration time
-
-        mini_batch_running_loss += batch_loss.detach()
-        opt_step =(i + 1) // num_mini_batch
-        if (i+1)%num_mini_batch == 0:
-            scaler.step(optimizer)     
-            scaler.update()
-            lr_scheduler.step()
-            optimizer.zero_grad(set_to_none=True)
-
-            current_lrs = lr_scheduler.get_lr() if lr_scheduler else [min_lr, min_lr]
-
-            if args.is_distributed:
-                global_loss = mini_batch_running_loss.clone()
-                dist.all_reduce(global_loss, op=dist.ReduceOp.AVG)
-
+    with torch.profiler.profile(
+        activities=[torch.profiler.ProfilerActivity.CPU,
+        torch.profiler.ProfilerActivity.CUDA,
+        ],
+    ) as prof:
+        for i in range(start_iter, max_iter):
+            if (i)%num_mini_batch == 0:
                 torch.cuda.synchronize(current_device_rank)
-                temp_end_time = time.time()
+                temp_start_time = time.time()
 
-                mini_batch_train_itr_time += (temp_end_time - temp_start_time)
-                mini_batch_train_itr_time /= num_mini_batch
-                global_mini_batch_train_itr_time = torch.tensor(mini_batch_train_itr_time).to(dist.get_rank())
-                dist.reduce(global_mini_batch_train_itr_time, dst=0, op=dist.ReduceOp.AVG)
-                
-                if dist.get_rank() == 0:
-                    images_per_sec_metric = (world_size*batch_size)/global_mini_batch_train_itr_time.detach().item()
-                    all_step_img_per_sec.append(images_per_sec_metric)
-                    run.log(
-                        {
-                            "train_loss": global_loss.item(),
-                            "lr_weighted_decay": current_lrs[0],
-                            "train_time_per_mini_batch": global_mini_batch_train_itr_time.detach().item(), 
-                            "opt_step": opt_step,
-                            "images_per_sec": images_per_sec_metric,
-                        }
-                    )
-            else:
-                torch.cuda.synchronize(current_device_rank)
-                temp_end_time = time.time()
+            ##train one iter
+            try:
+                batch = next(train_dataloader_iter)
+            except StopIteration:
+                #logger.info(f'train dataloader exhaused, resetting')
+                curr_epoch += 1
+                if args.is_distributed:
+                    train_dataloader.sampler.set_epoch(curr_epoch)
+                train_dataloader_iter = iter(train_dataloader)
+                batch = next(train_dataloader_iter)
 
-                mini_batch_train_itr_time += (temp_end_time - temp_start_time)
-                mini_batch_train_itr_time /= num_mini_batch
-
-                run.log(
-                    {
-                        "train_loss": mini_batch_running_loss.item(),
-                        "lr_weighted_decay": current_lrs[0],
-                        "train_time_per_mini_batch": mini_batch_train_itr_time, 
-                        "opt_step": opt_step,
-                        "images_per_sec": batch_size/mini_batch_train_itr_time,
-                    }
-                )
-            mini_batch_running_loss = 0.0
-            mini_batch_train_itr_time = 0.0
-            temp_start_time = 0.0
-            temp_end_time = 0.0
-
+            ## start iteration time
             
-        ##add val step code
-        if (i)%config['val_loss_compute_step'] == 0:
-            val_loss = get_val_loss(
-                    training_model,
-                    val_dataloader, 
-                    device,
-                    config['loss_iters'],
-                    gpu_transforms,
-                    args.is_distributed,
+            batch_loss = train_one_iter(
+                training_model,
+                batch,
+                device,
+                num_mini_batch,
+                scaler,
+                gpu_transforms,
+                args.is_distributed,
+                False if (i+1)%num_mini_batch == 0 else True,
             )
-            val_loss = torch.tensor(val_loss).to(device)
-            if args.is_distributed:
-                global_val_loss = val_loss.clone()
-                dist.all_reduce(global_val_loss, op=dist.ReduceOp.AVG)
-                if dist.get_rank() == 0:
-                    logger.info(global_val_loss)
+            prof.step()
+            ## finish iteration time
+
+            mini_batch_running_loss += batch_loss.detach()
+            opt_step =(i + 1) // num_mini_batch
+            if (i+1)%num_mini_batch == 0:
+                scaler.step(optimizer)     
+                scaler.update()
+                lr_scheduler.step()
+                optimizer.zero_grad(set_to_none=True)
+
+                current_lrs = lr_scheduler.get_lr() if lr_scheduler else [min_lr, min_lr]
+
+                if args.is_distributed:
+                    global_loss = mini_batch_running_loss.clone()
+                    dist.all_reduce(global_loss, op=dist.ReduceOp.AVG)
+
+                    torch.cuda.synchronize(current_device_rank)
+                    temp_end_time = time.time()
+
+                    mini_batch_train_itr_time += (temp_end_time - temp_start_time)
+                    mini_batch_train_itr_time /= num_mini_batch
+                    global_mini_batch_train_itr_time = torch.tensor(mini_batch_train_itr_time).to(dist.get_rank())
+                    dist.reduce(global_mini_batch_train_itr_time, dst=0, op=dist.ReduceOp.AVG)
+                    
+                    if dist.get_rank() == 0:
+                        images_per_sec_metric = (world_size*batch_size)/global_mini_batch_train_itr_time.detach().item()
+                        all_step_img_per_sec.append(images_per_sec_metric)
+                        run.log(
+                            {
+                                "train_loss": global_loss.item(),
+                                "lr_weighted_decay": current_lrs[0],
+                                "train_time_per_mini_batch": global_mini_batch_train_itr_time.detach().item(), 
+                                "opt_step": opt_step,
+                                "images_per_sec": images_per_sec_metric,
+                            }
+                        )
+                else:
+                    torch.cuda.synchronize(current_device_rank)
+                    temp_end_time = time.time()
+
+                    mini_batch_train_itr_time += (temp_end_time - temp_start_time)
+                    mini_batch_train_itr_time /= num_mini_batch
+
                     run.log(
                         {
-                            "val_loss": global_val_loss.item(),
+                            "train_loss": mini_batch_running_loss.item(),
+                            "lr_weighted_decay": current_lrs[0],
+                            "train_time_per_mini_batch": mini_batch_train_itr_time, 
+                            "opt_step": opt_step,
+                            "images_per_sec": batch_size/mini_batch_train_itr_time,
+                        }
+                    )
+                mini_batch_running_loss = 0.0
+                mini_batch_train_itr_time = 0.0
+                temp_start_time = 0.0
+                temp_end_time = 0.0
+
+                
+            ##add val step code
+            if (i)%config['val_loss_compute_step'] == 0:
+                val_loss = get_val_loss(
+                        training_model,
+                        val_dataloader, 
+                        device,
+                        config['loss_iters'],
+                        gpu_transforms,
+                        args.is_distributed,
+                )
+                val_loss = torch.tensor(val_loss).to(device)
+                if args.is_distributed:
+                    global_val_loss = val_loss.clone()
+                    dist.all_reduce(global_val_loss, op=dist.ReduceOp.AVG)
+                    if dist.get_rank() == 0:
+                        logger.info(global_val_loss)
+                        run.log(
+                            {
+                                "val_loss": global_val_loss.item(),
+                                "opt_step": opt_step,
+                            }
+                        )
+                    val_loss = global_val_loss
+                else:
+                    logger.info(val_loss)
+                    run.log(
+                        {
+                            "val_loss": val_loss.item(),
                             "opt_step": opt_step,
                         }
                     )
-                val_loss = global_val_loss
-            else:
-                logger.info(val_loss)
-                run.log(
-                    {
-                        "val_loss": val_loss.item(),
-                        "opt_step": opt_step,
-                    }
-                )
-                            
+                                
 
-            if val_loss < best_val_loss:
-                # TODO: checkpointing should be done async with torch
-                """if not args.is_distributed or (args.is_distributed and dist.get_rank() == 0):
-                    checkpoint_dict = {
-                        'model_state_dict': training_model.state_dict(),
-                        'epoch': curr_epoch,
-                        'iter': i,
-                        'optimizer_state_dict': optimizer.state_dict(),
-                        'lr_scheduler_state_dict': lr_scheduler.state_dict(),
-                        'best_val_loss': val_loss.item(),
-                        'scaler_state_dict': scaler.state_dict(),
-                        'world_size': world_size,
-                    }
-                    
-                    torch.save(checkpoint_dict, os.path.join(_workspace, args.model_save_path))
-                """
-                best_val_loss = val_loss
+                if val_loss < best_val_loss:
+                    # TODO: checkpointing should be done async with torch
+                    """if not args.is_distributed or (args.is_distributed and dist.get_rank() == 0):
+                        checkpoint_dict = {
+                            'model_state_dict': training_model.state_dict(),
+                            'epoch': curr_epoch,
+                            'iter': i,
+                            'optimizer_state_dict': optimizer.state_dict(),
+                            'lr_scheduler_state_dict': lr_scheduler.state_dict(),
+                            'best_val_loss': val_loss.item(),
+                            'scaler_state_dict': scaler.state_dict(),
+                            'world_size': world_size,
+                        }
+                        
+                        torch.save(checkpoint_dict, os.path.join(_workspace, args.model_save_path))
+                    """
+                    best_val_loss = val_loss
 
     peak_alloc = torch.cuda.max_memory_allocated() / 1e9
     peak_reserved = torch.cuda.max_memory_reserved() / 1e9
@@ -427,6 +433,9 @@ def main(args):
         logger.info(["median image per second", median_img_per_sec])
         logger.info(["mean image per second", mean_img_per_sec])
         logger.info(["std image per second", std_img_per_sec])
+    
+    prof.key_averages().table(sort_by="cuda_time_total", row_limit=15)
+    prof.export_chrome_trace("/tmp/mae_trace_" + str(prof.step_num) + ".json")
 
     if args.is_distributed:
         dist.destroy_process_group()
