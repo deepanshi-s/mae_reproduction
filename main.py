@@ -283,6 +283,7 @@ def main(args):
         activities=[torch.profiler.ProfilerActivity.CPU,
         torch.profiler.ProfilerActivity.CUDA,
         ],
+        schedule=torch.profiler.schedule(wait=20, warmup=5, active=16, repeat=1),
     ) as prof:
         for i in range(start_iter, max_iter):
             if (i)%num_mini_batch == 0:
@@ -434,7 +435,7 @@ def main(args):
         logger.info(["mean image per second", mean_img_per_sec])
         logger.info(["std image per second", std_img_per_sec])
     
-    prof.key_averages().table(sort_by="cuda_time_total", row_limit=15)
+    logger.info(prof.key_averages().table(sort_by="cuda_time_total", row_limit=15))
     prof.export_chrome_trace("/tmp/mae_trace_" + str(prof.step_num) + ".json")
 
     if args.is_distributed:
