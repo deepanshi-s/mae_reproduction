@@ -77,7 +77,7 @@ class MAE(nn.Module):
         num_patches = a - 1
         cls_token, input_emb = input_embeddings[:, 0, :], input_embeddings[:, 1:, :]
 
-        random_indexes = torch.randperm(self.unshuffled_ind)
+        random_indexes = torch.randperm(self.unshuffled_ind.size(0))
         local_unshuffled_ind = self.unshuffled_ind[random_indexes]
 
         unmasked_num_patches_len = int(0.25 * num_patches)
