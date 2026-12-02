@@ -69,6 +69,10 @@ def parse_args() -> argparse.Namespace:
         default=False,
         help="fsdp model training if true, else ddp",
     )
+    parser.add_argument(
+        "--profile",
+        action="store_true",
+    )
 
     return parser.parse_args()
 
@@ -279,14 +283,18 @@ def main(args):
     
     torch.cuda.synchronize(current_device_rank)
 
-    with torch.profiler.profile(
+    prof_ctx = (
+    torch.profiler.profile(
         activities=[torch.profiler.ProfilerActivity.CPU,
-        torch.profiler.ProfilerActivity.CUDA,
-        ],
+                    torch.profiler.ProfilerActivity.CUDA],
         schedule=torch.profiler.schedule(wait=20, warmup=5, active=16, repeat=1),
         record_shapes=True,
         with_stack=True,
-    ) as prof:
+    )
+    if args.profile else contextlib.nullcontext()
+)
+
+    with prof_ctx as prof:
         for i in range(start_iter, max_iter):
             if (i)%num_mini_batch == 0:
                 torch.cuda.synchronize(current_device_rank)
@@ -437,8 +445,9 @@ def main(args):
         logger.info(["mean image per second", mean_img_per_sec])
         logger.info(["std image per second", std_img_per_sec])
     
-    logger.info(prof.key_averages().table(sort_by="cuda_time_total", row_limit=15))
-    prof.export_chrome_trace("/tmp/mae_trace_" + str(prof.step_num) + ".json")
+    if args.profile:
+        logger.info(prof.key_averages().table(sort_by="cuda_time_total", row_limit=15))
+        prof.export_chrome_trace("/tmp/mae_trace_" + str(prof.step_num) + ".json")
 
     if args.is_distributed:
         dist.destroy_process_group()
