@@ -75,6 +75,7 @@ class MultiHeadAttentionOpt(nn.Module):
         x1 = self.layernorm(x)
         x1_cat = []
         qkv_all_heads = self.qkv_all_heads(x)
+        mha = torch.te
         for i in range(self.num_heads):
             qkv = qkv_all_heads[:, :, i * 3 * self.head_size : (i+1)*3*self.head_size]
             query = qkv[:, :, :self.head_size]
@@ -86,7 +87,7 @@ class MultiHeadAttentionOpt(nn.Module):
             
             attn = F.scaled_dot_product_attention(query,keys,value)
             x1_cat.append(attn)
-        mha = torch.tensor(x1_cat)
+        mha = torch.cat(x1_cat, -1)
 
         x1 = x + self.linear(mha)
         return x1
