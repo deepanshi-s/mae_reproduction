@@ -75,7 +75,6 @@ class MultiHeadAttentionOpt(nn.Module):
         x1 = self.layernorm(x)
         x1_cat = []
         qkv_all_heads = self.qkv_all_heads(x)
-        mha = torch.te
         for i in range(self.num_heads):
             qkv = qkv_all_heads[:, :, i * 3 * self.head_size : (i+1)*3*self.head_size]
             query = qkv[:, :, :self.head_size]
