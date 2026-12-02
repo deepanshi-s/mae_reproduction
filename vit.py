@@ -15,15 +15,16 @@ class Attention(nn.Module):
             use_rope=False,
         ):
         super().__init__()
-        self.key = nn.Linear(num_emb, head_size)
-        self.query = nn.Linear(num_emb, head_size)
-        self.value = nn.Linear(num_emb, head_size)
+        self.key_query_value = nn.Linear(num_emb, head_size * 3)
+        
         self.head_size = head_size
 
     def forward(self, x: tensor):
-        query = self.query(x)
-        keys = self.key(x)
-        value = self.value(x)
+        key_query_value = self.key_query_value(x)
+
+        query = key_query_value[:, :, self.head_size]
+        keys = key_query_value[:, :, self.head_size: 2*self.head_size]
+        value = key_query_value[:, :, -self.head_size:]
         
         B, T, C = query.shape
         b1, t1, c1 = keys.shape
