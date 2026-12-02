@@ -58,6 +58,12 @@ class multiAttention(nn.Module):
 
 
 class MultiHeadAttentionOpt(nn.Module):
+    """
+    Single linear layer for all the QKV computations
+    across all the heads. This is done to avoid multiple 
+    fp16 copies of the input for each linear layer
+    created by autocast training.
+    """
     def __init__(self, 
             num_heads, 
             head_size, 
@@ -73,22 +79,18 @@ class MultiHeadAttentionOpt(nn.Module):
 
     def forward(self, x):
         x1 = self.layernorm(x)
-        x1_cat = []
-        qkv_all_heads = self.qkv_all_heads(x1)
-        for i in range(self.num_heads):
-            qkv = qkv_all_heads[:, :, i * 3 * self.head_size : (i+1)*3*self.head_size]
-            query = qkv[:, :, :self.head_size]
-            keys = qkv[:, :, self.head_size: 2*self.head_size]
-            value = qkv[:, :, 2*self.head_size:]
-            
-            B, T, C = query.shape
-            b1, t1, c1 = keys.shape
-            
-            attn = F.scaled_dot_product_attention(query,keys,value)
-            x1_cat.append(attn)
-        mha = torch.cat(x1_cat, -1)
 
-        x1 = x + self.linear(mha)
+        qkv_all_heads = self.qkv_all_heads(x1)
+        b, t, c = qkv_all_heads.shape
+        qkv_all_heads = qkv_all_heads.view(b, t, self.num_heads, -1).permute(0, 2, 1, 3)
+
+        query_all_heads = qkv_all_heads[:, :, :, :self.head_size]
+        key_all_heads = qkv_all_heads[:, :, :, self.head_size: 2*self.head_size]
+        value_all_heads = qkv_all_heads[:, :, :, 2*elf.head_size:]
+            
+        attn = F.scaled_dot_product_attention(query_all_heads,key_all_heads,value_all_heads)
+
+        x1 = x + self.linear(attn)
         return x1
 
 class FeedForward(nn.Module):
