@@ -51,6 +51,8 @@ class MAE(nn.Module):
         self.mask_token = nn.Parameter(torch.zeros(1, 1, num_emb_decoder))
         self.cls_token = nn.Parameter(torch.zeros(1, 1, num_emb_encoder))
 
+        self.num_patches = (input_size[1]/patch_size)**2
+        self.unshuffled_ind = torch.arange(self.num_patches).to(device)
 
         ### loss fn
         self.loss = nn.MSELoss()
@@ -74,10 +76,9 @@ class MAE(nn.Module):
         batch_size, a, input_dim = input_embeddings.shape
         num_patches = a - 1
         cls_token, input_emb = input_embeddings[:, 0, :], input_embeddings[:, 1:, :]
-        unshuffled_ind = torch.arange(num_patches)
 
-        random_indexes = torch.randperm(unshuffled_ind)
-        unshuffled_ind = unshuffled_ind[random_indexes]
+        random_indexes = torch.randperm(self.unshuffled_ind)
+        local_unshuffled_ind = self.unshuffled_ind[random_indexes]
 
         unmasked_num_patches_len = int(0.25 * num_patches)
         unmasked_idx = unshuffled_ind[:unmasked_num_patches_len]
