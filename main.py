@@ -284,6 +284,8 @@ def main(args):
         torch.profiler.ProfilerActivity.CUDA,
         ],
         schedule=torch.profiler.schedule(wait=20, warmup=5, active=16, repeat=1),
+        record_shapes=True,
+        with_stack=True,
     ) as prof:
         for i in range(start_iter, max_iter):
             if (i)%num_mini_batch == 0:
