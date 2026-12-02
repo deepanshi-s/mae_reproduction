@@ -74,9 +74,11 @@ class MAE(nn.Module):
         batch_size, a, input_dim = input_embeddings.shape
         num_patches = a - 1
         cls_token, input_emb = input_embeddings[:, 0, :], input_embeddings[:, 1:, :]
-        unshuffled_ind = np.arange(num_patches)
+        unshuffled_ind = torch.arange(num_patches)
 
-        np.random.shuffle(unshuffled_ind)
+        random_indexes = torch.randperm(unshuffled_ind)
+        unshuffled_ind = unshuffled_ind[random_indexes]
+
         unmasked_num_patches_len = int(0.25 * num_patches)
         unmasked_idx = unshuffled_ind[:unmasked_num_patches_len]
         masked_idx = unshuffled_ind[unmasked_num_patches_len:]
@@ -94,8 +96,8 @@ class MAE(nn.Module):
         
         all_embeddings = torch.cat([masked_emb, shared_masked_emb], axis=1)
         
-        shuffled_ind = np.argsort(shuffled_ind)
-        unshuffled_emb = torch.gather(all_embeddings, 1, torch.tensor(shuffled_ind).unsqueeze(0).unsqueeze(-1).repeat(n, 1, input_dim).to(self.device))
+        shuffled_ind = torch.argsort(shuffled_ind).unsqueeze(0).unsqueeze(-1).repeat(n, 1, input_dim).to(self.device)
+        unshuffled_emb = torch.gather(all_embeddings, 1, shuffled_ind)
         
         unshuffle_emb = torch.cat([cls_token.unsqueeze(1), unshuffled_emb], axis=1)
         return unshuffle_emb
