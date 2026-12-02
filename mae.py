@@ -51,7 +51,6 @@ class MAE(nn.Module):
         self.mask_token = nn.Parameter(torch.zeros(1, 1, num_emb_decoder))
         self.cls_token = nn.Parameter(torch.zeros(1, 1, num_emb_encoder))
 
-        self.num_patches = (input_size[1]/patch_size)**2
         self.unshuffled_ind = torch.arange(self.num_patches, dtype=torch.int64).to(device)
 
         ### loss fn
