@@ -22,9 +22,9 @@ class Attention(nn.Module):
     def forward(self, x: tensor):
         key_query_value = self.key_query_value(x)
 
-        query = key_query_value[:, :, self.head_size]
+        query = key_query_value[:, :, :self.head_size]
         keys = key_query_value[:, :, self.head_size: 2*self.head_size]
-        value = key_query_value[:, :, -self.head_size:]
+        value = key_query_value[:, :, 2*self.head_size:]
         
         B, T, C = query.shape
         b1, t1, c1 = keys.shape
@@ -56,6 +56,40 @@ class multiAttention(nn.Module):
         return x1
 
 
+
+class MultiHeadAttentionOpt(nn.Module):
+    def __init__(self, 
+            num_heads, 
+            head_size, 
+            num_emb, 
+        ):
+        super().__init__()
+        self.qkv_all_heads = nn.Linear(num_emb, num_heads * head_size * 3)
+        self.linear = nn.Linear(num_heads * head_size, num_emb)
+        self.relu = nn.ReLU()
+        self.layernorm = nn.LayerNorm(num_emb)
+        self.head_size = head_size
+        self.num_heads = num_heads
+
+    def forward(self, x):
+        x1 = self.layernorm(x)
+        x1_cat = []
+        for i in range(self.num_heads):
+            qkv = self.qkv_all_heads[:, :, i * 3 * self.head_size : (i+1)*3*self.head_size]
+            query = qkv[:, :, :self.head_size]
+            keys = qkv[:, :, self.head_size: 2*self.head_size]
+            value = qkv[:, :, 2*self.head_size:]
+            
+            B, T, C = query.shape
+            b1, t1, c1 = keys.shape
+            
+            attn = F.scaled_dot_product_attention(query,keys,value)
+            x1_cat.append(attn)
+        mha = torch.tensor(x1_cat)
+
+        x1 = x + self.linear(mha)
+        return x1
+
 class FeedForward(nn.Module):
     def __init__(self, num_emb):
         super().__init__()
@@ -79,7 +113,7 @@ class Block(nn.Module):
             num_emb, 
         ):
         super().__init__()        
-        self.mha = multiAttention(num_heads, 
+        self.mha = MultiHeadAttentionOpt(num_heads, 
                         head_size, 
                         num_emb, 
                     )
