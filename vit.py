@@ -27,8 +27,6 @@ class Attention(nn.Module):
         
         B, T, C = query.shape
         b1, t1, c1 = keys.shape
-
-        tril = torch.ones(T, t1, device=x.device)
         
         attn = F.scaled_dot_product_attention(query,keys,value, tril.bool())
         return attn
