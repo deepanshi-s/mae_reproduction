@@ -90,7 +90,7 @@ class MultiHeadAttentionOpt(nn.Module):
             
         attn = F.scaled_dot_product_attention(query_all_heads,key_all_heads,value_all_heads)
     
-        x1 = x + self.linear(attn.view(b, t, self.num_heads * self.head_size))
+        x1 = x + self.linear(attn.reshape(b, t, self.num_heads * self.head_size))
         return x1
 
 class FeedForward(nn.Module):
