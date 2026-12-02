@@ -96,7 +96,7 @@ class MAE(nn.Module):
         
         all_embeddings = torch.cat([masked_emb, shared_masked_emb], axis=1)
         
-        shuffled_ind = torch.argsort(shuffled_ind).unsqueeze(0).unsqueeze(-1).repeat(n, 1, input_dim).to(self.device)
+        shuffled_ind = torch.argsort(shuffled_ind).unsqueeze(0).unsqueeze(-1).repeat(n, 1, input_dim)
         unshuffled_emb = torch.gather(all_embeddings, 1, shuffled_ind)
         
         unshuffle_emb = torch.cat([cls_token.unsqueeze(1), unshuffled_emb], axis=1)
