@@ -86,7 +86,7 @@ class MultiHeadAttentionOpt(nn.Module):
 
         query_all_heads = qkv_all_heads[:, :, :, :self.head_size]
         key_all_heads = qkv_all_heads[:, :, :, self.head_size: 2*self.head_size]
-        value_all_heads = qkv_all_heads[:, :, :, 2*elf.head_size:]
+        value_all_heads = qkv_all_heads[:, :, :, 2*self.head_size:]
             
         attn = F.scaled_dot_product_attention(query_all_heads,key_all_heads,value_all_heads)
 
