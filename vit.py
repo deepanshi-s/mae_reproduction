@@ -20,7 +20,7 @@ class Attention(nn.Module):
         self.value = nn.Linear(num_emb, head_size)
         self.head_size = head_size
 
-    def forward(self, x: tensor, use_cache=True):
+    def forward(self, x: tensor):
         query = self.query(x)
         keys = self.key(x)
         value = self.value(x)
@@ -28,7 +28,7 @@ class Attention(nn.Module):
         B, T, C = query.shape
         b1, t1, c1 = keys.shape
         
-        attn = F.scaled_dot_product_attention(query,keys,value, tril.bool())
+        attn = F.scaled_dot_product_attention(query,keys,value)
         return attn
 
 
@@ -37,7 +37,6 @@ class multiAttention(nn.Module):
             num_heads, 
             head_size, 
             num_emb, 
-            flash_attn=False, 
         ):
         super().__init__()
         self.attention = nn.ModuleList(
