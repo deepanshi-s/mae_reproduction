@@ -81,12 +81,12 @@ class MAE(nn.Module):
         local_unshuffled_ind = self.unshuffled_ind[random_indexes]
 
         unmasked_num_patches_len = int(0.25 * num_patches)
-        unmasked_idx = unshuffled_ind[:unmasked_num_patches_len]
-        masked_idx = unshuffled_ind[unmasked_num_patches_len:]
+        unmasked_idx = local_unshuffled_ind[:unmasked_num_patches_len]
+        masked_idx = local_unshuffled_ind[unmasked_num_patches_len:]
 
         unmasked_embeddings = input_emb[:, unmasked_idx, :]
         unmasked_embeddings = torch.cat([cls_token.unsqueeze(1), unmasked_embeddings], axis=1)
-        return unmasked_embeddings, unshuffled_ind, masked_idx
+        return unmasked_embeddings, local_unshuffled_ind, masked_idx
 
 
     def unshuffle_embeddings(self, masked_embeddings, shuffled_ind):
