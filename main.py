@@ -272,7 +272,7 @@ def main(args):
     
     gpu_transforms = v2.Compose([
         v2.ToDtype(torch.float, scale=True),
-        v2.Normalize(imagenet_mean, imagenet_std),
+        v2.Normalize(torch.tensor(imagenet_mean).to(device), torch.tensor(imagenet_std).to(device)),
     ])
 
     all_step_img_per_sec = []
