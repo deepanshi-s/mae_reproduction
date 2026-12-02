@@ -163,6 +163,7 @@ def main(args):
         input_size=config['input_size'],
         device=device,
     )
+    mae_model.compile()
     if args.is_distributed:
         if args.fsdp:
             #wrap policy
